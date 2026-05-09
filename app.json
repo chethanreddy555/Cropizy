@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Cropizy",
+    "slug": "cropizy",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#1A6B3C"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.cropizy.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#1A6B3C"
+      },
+      "package": "com.cropizy.app"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    }
+  }
+}
