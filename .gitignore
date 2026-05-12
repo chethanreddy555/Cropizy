@@ -1,31 +1,44 @@
-# Dependencies
+# ── Dependencies ──────────────────────────────────────
 node_modules/
+admin/node_modules/
+functions/node_modules/
 
-# Expo
+# ── Expo ──────────────────────────────────────────────
 .expo/
 dist/
 web-build/
 expo-env.d.ts
 
-# Native builds
+# ── Native builds ─────────────────────────────────────
 android/
 ios/
 
-# Env files (keep your Firebase keys safe — never commit these)
+# ── Firebase keys — NEVER commit these ────────────────
 .env
 .env.local
 .env.production
+google-services.json
+GoogleService-Info.plist
+.firebaserc
 
-# OS files
+# ── IDE / Editor tools (not project files) ────────────
+.cline_storage/
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+
+# ── OS files ──────────────────────────────────────────
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# Logs
+# ── Logs ──────────────────────────────────────────────
 npm-debug.log*
 yarn-debug.log*
 *.log
+firebase-debug.log*
 
-# Editor
-.vscode/
-.idea/
+# ── Admin build output ────────────────────────────────
+admin/dist/
+admin/.vercel/

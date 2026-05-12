@@ -1,0 +1,169 @@
+rules_version = '2';
+// ──────────────────────────────────────────────────────────────────────────────
+//  CROPIZY — Firebase Storage Security Rules
+//  Deploy with: firebase deploy --only storage
+//
+//  Security principles applied:
+//   1. Default deny-all — anything not explicitly matched is blocked
+//   2. All writes require authentication — no anonymous uploads
+//   3. File size limits enforced on every write path
+//   4. MIME type (contentType) enforced on every image/doc upload
+//   5. Users can only write to their own UID-scoped paths
+//   6. Cloud Function-owned paths block all client writes
+//   7. Sensitive paths (KYC, export docs) are read-restricted to owner only
+// ──────────────────────────────────────────────────────────────────────────────
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ── Default deny-all ─────────────────────────────────────────────────────
+    // Any path not explicitly matched below is blocked.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // ── Avatar photos ─────────────────────────────────────────────────────────
+    // avatars/{uid}  (any extension — jpg, png, webp)
+    match /avatars/{uid} {
+      allow read: if request.auth != null;
+
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size  < 5 * 1024 * 1024        // 5MB max
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // ── Listing images ────────────────────────────────────────────────────────
+    // listings/{uid}/{filename}
+    match /listings/{uid}/{filename} {
+      allow read: if request.auth != null;
+
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size  < 10 * 1024 * 1024       // 10MB max
+        && request.resource.contentType.matches('image/.*');
+
+      allow delete: if request.auth != null
+        && request.auth.uid == uid;
+    }
+
+    // ── Dispute evidence ──────────────────────────────────────────────────────
+    // disputes/{uid}/{filename}
+    match /disputes/{uid}/{filename} {
+      // Only the uploader can read their own dispute files
+      allow read: if request.auth != null && request.auth.uid == uid;
+
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size  < 20 * 1024 * 1024       // 20MB max
+        && (request.resource.contentType.matches('image/.*')
+         || request.resource.contentType == 'application/pdf');
+
+      allow delete: if false; // Immutable — admin resolves via SDK
+    }
+
+    // ── Export documents ──────────────────────────────────────────────────────
+    // Created by Cloud Functions (admin SDK) — no client writes allowed
+    match /exportDocs/{uid}/{filename} {
+      allow read:   if request.auth != null && request.auth.uid == uid;
+      allow write:  if false;
+      allow delete: if false;
+    }
+
+    // ── Animal health card & livestock photos ─────────────────────────────────
+    // animals/{uid}/{filename}
+    match /animals/{uid}/{filename} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size  < 10 * 1024 * 1024       // 10MB max
+        && request.resource.contentType.matches('image/.*');
+
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // ── Disease scan photos ───────────────────────────────────────────────────
+    // diseaseScans/{uid}/{filename}  — crop/livestock photo for AI diagnosis
+    match /diseaseScans/{uid}/{filename} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size  < 15 * 1024 * 1024       // 15MB (high-res for better AI)
+        && request.resource.contentType.matches('image/.*');
+
+      allow delete: if false; // Keep for audit trail
+    }
+
+    // ── Breeding / AI booking documents ──────────────────────────────────────
+    // breedingDocs/{uid}/{filename}  — semen certificates, quality reports
+    match /breedingDocs/{uid}/{filename} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size  < 10 * 1024 * 1024       // 10MB max
+        && (request.resource.contentType.matches('image/.*')
+         || request.resource.contentType == 'application/pdf');
+
+      allow delete: if false;
+    }
+
+    // ── FarmBox delivery confirmation photos ──────────────────────────────────
+    // farmboxDelivery/{uid}/{filename}
+    match /farmboxDelivery/{uid}/{filename} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size  < 8 * 1024 * 1024        // 8MB max
+        && request.resource.contentType.matches('image/.*');
+
+      allow delete: if false;
+    }
+
+    // ── Transport proof of delivery ───────────────────────────────────────────
+    // transportProof/{uid}/{filename}  — pickup & drop photos
+    match /transportProof/{uid}/{filename} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size  < 8 * 1024 * 1024        // 8MB max
+        && request.resource.contentType.matches('image/.*');
+
+      allow delete: if false;
+    }
+
+    // ── Vendor KYC documents ──────────────────────────────────────────────────
+    // vendorKyc/{uid}/{filename}  — GST cert, FSSAI licence, trade licence
+    // Immutable once submitted — admin reviews via Firebase Admin SDK
+    match /vendorKyc/{uid}/{filename} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size  < 5 * 1024 * 1024        // 5MB max
+        && (request.resource.contentType.matches('image/.*')
+         || request.resource.contentType == 'application/pdf');
+
+      allow delete: if false;
+    }
+
+    // ── Chat / message attachments ────────────────────────────────────────────
+    // chatAttachments/{conversationId}/{uid}/{filename}
+    match /chatAttachments/{conversationId}/{uid}/{filename} {
+      allow read: if request.auth != null;
+
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size  < 10 * 1024 * 1024       // 10MB max
+        && (request.resource.contentType.matches('image/.*')
+         || request.resource.contentType == 'application/pdf');
+
+      allow delete: if false;
+    }
+
+  }
+}

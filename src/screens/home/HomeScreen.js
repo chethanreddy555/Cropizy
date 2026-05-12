@@ -1,273 +1,296 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet,
-  ScrollView, Dimensions,
+  View, Text, TouchableOpacity, StyleSheet, ScrollView,
+  FlatList, ActivityIndicator, Image, RefreshControl,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import { useAuth } from '../../context/AuthContext';
+import { useUser } from '../../context/UserContext';
+import { useListingsFeed } from '../../hooks/useListings';
+import { useMandiPrices } from '../../hooks/useMandiPrices';
 import { COLORS, FONTS, RADIUS, SHADOW } from '../../theme/colors';
+import { formatINR, formatRelativeTime, getSectionColor } from '../../utils/formatters';
 
-const { width } = Dimensions.get('window');
-
-const MODES = [
-  {
-    id: 'crops', emoji: '🌾', label: 'Buy Crops',
-    sub: 'Rice, Maize, Wheat...',
-    bg: COLORS.cropBg, border: COLORS.cropBorder, iconBg: '#C8E6C9',
-  },
-  {
-    id: 'livestock', emoji: '🐄', label: 'Livestock',
-    sub: 'Cows, Goats, Poultry...',
-    bg: COLORS.livestockBg, border: COLORS.livestockBorder, iconBg: '#FFE0B2',
-  },
-  {
-    id: 'sell', emoji: '💰', label: 'Sell Now',
-    sub: 'List your produce',
-    bg: '#F0F5FF', border: '#BFDBFE', iconBg: '#DBEAFE',
-  },
-  {
-    id: 'request', emoji: '📋', label: 'Post Request',
-    sub: 'Tell us what you need',
-    bg: COLORS.requestBg, border: COLORS.requestBorder, iconBg: '#FCE7F3',
-  },
+const SECTIONS = [
+  { key: 'crops', label: 'Crops', icon: '🌾', color: '#E6F4ED' },
+  { key: 'livestock', label: 'Livestock', icon: '🐄', color: '#FFF8E6' },
+  { key: 'organic', label: 'Organic', icon: '🌿', color: '#F5F0E8' },
+  { key: 'vendor', label: 'Vendor', icon: '🏪', color: '#EEF2FF' },
+  { key: 'transport', label: 'Transport', icon: '🚛', color: '#EFF6FF' },
 ];
 
-const REQUESTS = [
-  { id: '1', type: 'crop',      emoji: '🌽', title: '1000 kg Maize',        budget: '₹18/kg',     due: '15 days',  km: '12 km', urgent: true  },
-  { id: '2', type: 'livestock', emoji: '🐄', title: '2 Gir Cows (10L milk)', budget: '₹60k each',  due: '30 days',  km: '8 km',  urgent: false },
-  { id: '3', type: 'crop',      emoji: '🌾', title: '500 kg Basmati Rice',   budget: '₹42/kg',     due: '7 days',   km: '5 km',  urgent: true  },
+const QUICK_ACTIONS = [
+  { key: 'sell', label: 'Sell Crop', icon: 'leaf-outline', screen: 'CreateListing', color: COLORS.primary },
+  { key: 'buy', label: 'Buy / Browse', icon: 'search-outline', screen: 'Browse', color: COLORS.accent },
+  { key: 'mandi', label: 'Mandi Rates', icon: 'trending-up-outline', screen: 'MandiPrice', color: '#D97706' },
+  { key: 'transport', label: 'Transport', icon: 'car-outline', screen: 'TransportBooking', color: '#2563EB' },
 ];
 
-const STATS = [
-  { label: 'Active Listings', value: '2,480', emoji: '📦' },
-  { label: 'Open Requests',   value: '340',   emoji: '📋' },
-  { label: 'Deals Today',     value: '128',   emoji: '🤝' },
-];
-
-export default function HomeScreen({ navigation }) {
+function ListingCard({ item, onPress }) {
+  const sectionColor = getSectionColor(item.section);
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false} stickyHeaderIndices={[0]}>
-
-      {/* ── STICKY HEADER ─────────────────────────────── */}
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.location}>📍 Nashik, Maharashtra</Text>
-          <Text style={styles.greeting}>Good morning, Ravi 👋</Text>
+    <TouchableOpacity style={styles.listingCard} onPress={() => onPress(item)} activeOpacity={0.88}>
+      {item.images?.[0] ? (
+        <Image source={{ uri: item.images[0] }} style={styles.listingImg} />
+      ) : (
+        <View style={[styles.listingImgPlaceholder, { backgroundColor: sectionColor.bg }]}>
+          <Text style={{ fontSize: 28 }}>{SECTIONS.find(s => s.key === item.section)?.icon || '📦'}</Text>
         </View>
-        <TouchableOpacity style={styles.notifBtn}>
-          <Text style={styles.notifEmoji}>🔔</Text>
-          <View style={styles.notifDot} />
-        </TouchableOpacity>
+      )}
+      <View style={styles.listingInfo}>
+        <Text style={styles.listingTitle} numberOfLines={1}>{item.title}</Text>
+        <Text style={styles.listingPrice}>{formatINR(item.pricePerUnit)} / {item.unit}</Text>
+        <View style={styles.listingMeta}>
+          <Ionicons name="location-outline" size={11} color={COLORS.textLight} />
+          <Text style={styles.listingLocation}>{item.district}, {item.state}</Text>
+          <Text style={styles.listingTime}> · {formatRelativeTime(item.createdAt?.toDate?.())}</Text>
+        </View>
       </View>
+    </TouchableOpacity>
+  );
+}
 
-      {/* ── MARKET PULSE STRIP ────────────────────────── */}
-      <View style={styles.statsStrip}>
-        {STATS.map((s, i) => (
-          <React.Fragment key={i}>
-            <View style={styles.statItem}>
-              <Text style={styles.statEmoji}>{s.emoji}</Text>
-              <Text style={styles.statVal}>{s.value}</Text>
-              <Text style={styles.statLabel}>{s.label}</Text>
-            </View>
-            {i < STATS.length - 1 && <View style={styles.statDivider} />}
-          </React.Fragment>
-        ))}
-      </View>
+function MandiTickerItem({ item }) {
+  const change = item.change || 0;
+  return (
+    <View style={styles.mandiItem}>
+      <Text style={styles.mandiCrop}>{item.crop}</Text>
+      <Text style={styles.mandiPrice}>{formatINR(item.price)}/q</Text>
+      <Text style={[styles.mandiChange, change >= 0 ? styles.up : styles.down]}>
+        {change >= 0 ? '▲' : '▼'} {Math.abs(change).toFixed(0)}
+      </Text>
+    </View>
+  );
+}
 
-      {/* ── MODE GRID ─────────────────────────────────── */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>What do you need?</Text>
-        <View style={styles.modeGrid}>
-          {MODES.map((mode) => (
-            <TouchableOpacity
-              key={mode.id}
-              style={[styles.modeTile, { backgroundColor: mode.bg, borderColor: mode.border }]}
-              onPress={() => navigation.navigate('Browse', { type: mode.id })}
-              activeOpacity={0.82}
-            >
-              <View style={[styles.modeIconBox, { backgroundColor: mode.iconBg }]}>
-                <Text style={styles.modeEmoji}>{mode.emoji}</Text>
+export default function HomeScreen() {
+  const navigation = useNavigation();
+  const { userProfile } = useAuth();
+  const { unreadCount } = useUser();
+  const { listings, isLoading, refresh } = useListingsFeed({ limit: 10 });
+  const { prices: mandiPrices } = useMandiPrices();
+
+  const greeting = () => {
+    const h = new Date().getHours();
+    if (h < 12) return 'Good Morning';
+    if (h < 17) return 'Good Afternoon';
+    return 'Good Evening';
+  };
+
+  const handleListingPress = useCallback((item) => {
+    navigation.navigate('CropDetail', { listingId: item.id });
+  }, [navigation]);
+
+  return (
+    <ScrollView
+      style={styles.root}
+      showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={isLoading} onRefresh={refresh} tintColor={COLORS.primary} />}
+    >
+      {/* Header */}
+      <LinearGradient colors={['#0F4526', '#1A6B3C']} style={styles.header}>
+        <View style={styles.headerTop}>
+          <View>
+            <Text style={styles.greeting}>{greeting()},</Text>
+            <Text style={styles.userName}>{userProfile?.name || 'Farmer'} 👋</Text>
+          </View>
+          <TouchableOpacity onPress={() => navigation.navigate('Notifications')} style={styles.bellBtn}>
+            <Ionicons name="notifications-outline" size={24} color="#fff" />
+            {unreadCount > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
               </View>
-              <Text style={styles.modeLabel}>{mode.label}</Text>
-              <Text style={styles.modeSub}>{mode.sub}</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+
+        {/* Search bar */}
+        <TouchableOpacity
+          style={styles.searchBar}
+          onPress={() => navigation.navigate('Browse')}
+          activeOpacity={0.9}
+        >
+          <Ionicons name="search-outline" size={18} color={COLORS.textLight} />
+          <Text style={styles.searchPlaceholder}>Search crops, livestock, organic...</Text>
+        </TouchableOpacity>
+      </LinearGradient>
+
+      {/* Mandi ticker */}
+      {mandiPrices?.length > 0 && (
+        <View style={styles.mandiBar}>
+          <Text style={styles.mandiLabel}>MANDI</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            {mandiPrices.slice(0, 8).map((p, i) => (
+              <MandiTickerItem key={i} item={p} />
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Quick Actions */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Quick Actions</Text>
+        <View style={styles.quickGrid}>
+          {QUICK_ACTIONS.map(action => (
+            <TouchableOpacity
+              key={action.key}
+              style={styles.quickCard}
+              onPress={() => navigation.navigate(action.screen)}
+              activeOpacity={0.85}
+            >
+              <View style={[styles.quickIcon, { backgroundColor: action.color + '22' }]}>
+                <Ionicons name={action.icon} size={22} color={action.color} />
+              </View>
+              <Text style={styles.quickLabel}>{action.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
       </View>
 
-      {/* ── TRANSPORT QUICK ACCESS ────────────────────── */}
-      <TouchableOpacity style={styles.transportBanner} activeOpacity={0.88}>
-        <View style={styles.transportLeft}>
-          <Text style={styles.transportEmoji}>🚚</Text>
-          <View>
-            <Text style={styles.transportTitle}>Need Transport?</Text>
-            <Text style={styles.transportSub}>Book a truck or animal van instantly</Text>
-          </View>
-        </View>
-        <View style={styles.transportArrow}>
-          <Text style={styles.transportArrowText}>→</Text>
-        </View>
-      </TouchableOpacity>
+      {/* Categories */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Categories</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {SECTIONS.map(s => (
+            <TouchableOpacity
+              key={s.key}
+              style={[styles.catChip, { backgroundColor: s.color }]}
+              onPress={() => navigation.navigate('Browse', { section: s.key })}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.catIcon}>{s.icon}</Text>
+              <Text style={styles.catLabel}>{s.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
 
-      {/* ── ACTIVE REQUESTS NEAR YOU ──────────────────── */}
+      {/* Fresh Listings */}
       <View style={styles.section}>
         <View style={styles.sectionRow}>
-          <Text style={styles.sectionTitle}>🔔 Requests Near You</Text>
-          <TouchableOpacity>
+          <Text style={styles.sectionTitle}>Fresh Listings</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('Browse')}>
             <Text style={styles.seeAll}>See all</Text>
           </TouchableOpacity>
         </View>
-        <Text style={styles.sectionSub}>Sellers — match with these buyers</Text>
 
-        {REQUESTS.map((req) => (
-          <TouchableOpacity key={req.id} style={styles.requestCard} activeOpacity={0.88}>
-            {req.urgent && (
-              <View style={styles.urgentBadge}>
-                <Text style={styles.urgentText}>⚡ Urgent</Text>
-              </View>
-            )}
-            <View style={styles.requestTop}>
-              <View style={[
-                styles.requestEmojiBox,
-                { backgroundColor: req.type === 'crop' ? COLORS.cropBg : COLORS.livestockBg }
-              ]}>
-                <Text style={styles.requestEmoji}>{req.emoji}</Text>
-              </View>
-              <View style={styles.requestInfo}>
-                <Text style={styles.requestTitle}>{req.title}</Text>
-                <View style={styles.requestMeta}>
-                  <View style={styles.metaBadge}>
-                    <Text style={styles.metaBadgeText}>💰 {req.budget}</Text>
-                  </View>
-                  <View style={styles.metaBadge}>
-                    <Text style={styles.metaBadgeText}>📅 {req.due}</Text>
-                  </View>
-                  <View style={styles.metaBadge}>
-                    <Text style={styles.metaBadgeText}>📍 {req.km}</Text>
-                  </View>
-                </View>
-              </View>
-            </View>
-            <TouchableOpacity style={styles.matchBtn} activeOpacity={0.88}>
-              <Text style={styles.matchBtnText}>I Can Supply This →</Text>
+        {isLoading && listings.length === 0 ? (
+          <ActivityIndicator color={COLORS.primary} style={{ marginTop: 20 }} />
+        ) : listings.length === 0 ? (
+          <View style={styles.emptyBox}>
+            <Text style={styles.emptyText}>No listings yet. Be the first to sell!</Text>
+            <TouchableOpacity
+              style={styles.postBtn}
+              onPress={() => navigation.navigate('CreateListing')}
+            >
+              <Text style={styles.postBtnText}>+ Post Listing</Text>
             </TouchableOpacity>
-          </TouchableOpacity>
-        ))}
+          </View>
+        ) : (
+          <FlatList
+            data={listings}
+            keyExtractor={item => item.id}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            renderItem={({ item }) => (
+              <ListingCard item={item} onPress={handleListingPress} />
+            )}
+            contentContainerStyle={{ paddingRight: 16 }}
+          />
+        )}
       </View>
 
-      <View style={{ height: 100 }} />
+      {/* Matches CTA */}
+      <TouchableOpacity
+        style={styles.matchCTA}
+        onPress={() => navigation.navigate('Matches')}
+        activeOpacity={0.88}
+      >
+        <LinearGradient colors={['#E8611A', '#FF8042']} style={styles.matchGradient}>
+          <Ionicons name="git-compare-outline" size={22} color="#fff" />
+          <View style={styles.matchText}>
+            <Text style={styles.matchTitle}>Smart Matches</Text>
+            <Text style={styles.matchSub}>See buyers & sellers matched for you</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color="#fff" />
+        </LinearGradient>
+      </TouchableOpacity>
+
+      <View style={{ height: 24 }} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
-
-  // Header
-  header: {
-    flexDirection: 'row', justifyContent: 'space-between',
-    alignItems: 'center', backgroundColor: COLORS.primary,
-    paddingHorizontal: 20, paddingTop: 52, paddingBottom: 18,
-  },
-  location: { fontSize: FONTS.xs, color: 'rgba(255,255,255,0.65)', marginBottom: 3 },
-  greeting: { fontSize: FONTS.xl, fontWeight: '800', color: '#fff' },
-  notifBtn: {
-    width: 42, height: 42, borderRadius: RADIUS.md,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  notifEmoji: { fontSize: 20 },
-  notifDot: {
-    position: 'absolute', top: 8, right: 8,
-    width: 8, height: 8, borderRadius: 4,
-    backgroundColor: COLORS.accent,
+  root: { flex: 1, backgroundColor: COLORS.bg },
+  header: { paddingTop: 52, paddingBottom: 20, paddingHorizontal: 16 },
+  headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+  greeting: { fontSize: 13, color: '#B8D4C0', fontFamily: FONTS.regular },
+  userName: { fontSize: 20, color: '#fff', fontFamily: FONTS.bold },
+  bellBtn: { position: 'relative', padding: 4 },
+  badge: {
+    position: 'absolute', top: 0, right: 0,
+    backgroundColor: COLORS.accent, borderRadius: 8,
+    minWidth: 16, height: 16, alignItems: 'center', justifyContent: 'center',
     borderWidth: 1.5, borderColor: COLORS.primary,
   },
-
-  // Stats strip
-  statsStrip: {
-    flexDirection: 'row', backgroundColor: COLORS.primaryDark,
-    paddingVertical: 14, paddingHorizontal: 20,
+  badgeText: { color: '#fff', fontSize: 9, fontFamily: FONTS.bold },
+  searchBar: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: COLORS.white, borderRadius: RADIUS.md, paddingHorizontal: 14, paddingVertical: 11,
   },
-  statItem:   { flex: 1, alignItems: 'center' },
-  statEmoji:  { fontSize: 16, marginBottom: 3 },
-  statVal:    { fontSize: FONTS.lg, fontWeight: '800', color: '#fff' },
-  statLabel:  { fontSize: 10, color: 'rgba(255,255,255,0.6)', marginTop: 1 },
-  statDivider:{ width: 1, backgroundColor: 'rgba(255,255,255,0.12)' },
-
-  // Section
-  section:      { paddingHorizontal: 20, marginTop: 24 },
-  sectionRow:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sectionTitle: { fontSize: FONTS.lg, fontWeight: '800', color: COLORS.textDark },
-  sectionSub:   { fontSize: FONTS.xs, color: COLORS.textLight, marginTop: 2, marginBottom: 14 },
-  seeAll:       { fontSize: FONTS.sm, color: COLORS.primary, fontWeight: '700' },
-
-  // Mode grid
-  modeGrid: {
-    flexDirection: 'row', flexWrap: 'wrap',
-    gap: 12, marginTop: 14,
+  searchPlaceholder: { color: COLORS.textLight, fontSize: 14, fontFamily: FONTS.regular },
+  mandiBar: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.white,
+    paddingVertical: 8, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border,
   },
-  modeTile: {
-    width: (width - 52) / 2,
-    borderRadius: RADIUS.xl, padding: 16,
-    borderWidth: 1.5, ...SHADOW.sm,
-  },
-  modeIconBox: {
-    width: 48, height: 48, borderRadius: RADIUS.md,
-    alignItems: 'center', justifyContent: 'center', marginBottom: 10,
-  },
-  modeEmoji:  { fontSize: 26 },
-  modeLabel:  { fontSize: FONTS.md, fontWeight: '800', color: COLORS.textDark },
-  modeSub:    { fontSize: FONTS.xs, color: COLORS.textLight, marginTop: 3 },
-
-  // Transport banner
-  transportBanner: {
-    marginHorizontal: 20, marginTop: 20,
-    backgroundColor: COLORS.primaryDark,
-    borderRadius: RADIUS.xl, padding: 18,
-    flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'space-between', ...SHADOW.md,
-  },
-  transportLeft:      { flexDirection: 'row', alignItems: 'center' },
-  transportEmoji:     { fontSize: 32, marginRight: 14 },
-  transportTitle:     { fontSize: FONTS.md, fontWeight: '800', color: '#fff' },
-  transportSub:       { fontSize: FONTS.xs, color: 'rgba(255,255,255,0.65)', marginTop: 2 },
-  transportArrow: {
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  transportArrowText: { color: '#fff', fontSize: 18, fontWeight: '700' },
-
-  // Request cards
-  requestCard: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.xl,
-    padding: 16, marginBottom: 12, ...SHADOW.sm,
+  mandiLabel: { fontSize: 10, fontFamily: FONTS.bold, color: COLORS.primary, marginRight: 10, letterSpacing: 1 },
+  mandiItem: { flexDirection: 'row', alignItems: 'center', marginRight: 16, gap: 4 },
+  mandiCrop: { fontSize: 12, fontFamily: FONTS.medium, color: COLORS.textDark },
+  mandiPrice: { fontSize: 12, fontFamily: FONTS.regular, color: COLORS.textMid },
+  mandiChange: { fontSize: 11, fontFamily: FONTS.medium },
+  up: { color: COLORS.success },
+  down: { color: COLORS.error },
+  section: { paddingHorizontal: 16, marginTop: 20 },
+  sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  sectionTitle: { fontSize: 17, fontFamily: FONTS.bold, color: COLORS.textDark, marginBottom: 12 },
+  seeAll: { fontSize: 13, fontFamily: FONTS.medium, color: COLORS.primary },
+  quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  quickCard: {
+    width: '45%', backgroundColor: COLORS.white, borderRadius: RADIUS.lg,
+    padding: 14, alignItems: 'center', ...SHADOW.sm,
     borderWidth: 1, borderColor: COLORS.border,
   },
-  urgentBadge: {
-    alignSelf: 'flex-start', backgroundColor: '#FFF0E8',
-    borderRadius: RADIUS.full, paddingHorizontal: 10,
-    paddingVertical: 3, marginBottom: 10,
-    borderWidth: 1, borderColor: '#FFD4A8',
+  quickIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  quickLabel: { fontSize: 13, fontFamily: FONTS.medium, color: COLORS.textDark, textAlign: 'center' },
+  catChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 14, paddingVertical: 10, borderRadius: RADIUS.full, marginRight: 10,
   },
-  urgentText:    { fontSize: 11, fontWeight: '700', color: COLORS.accent },
-  requestTop:    { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 12 },
-  requestEmojiBox: {
-    width: 48, height: 48, borderRadius: RADIUS.md,
-    alignItems: 'center', justifyContent: 'center', marginRight: 12,
-  },
-  requestEmoji:  { fontSize: 26 },
-  requestInfo:   { flex: 1 },
-  requestTitle:  { fontSize: FONTS.md, fontWeight: '700', color: COLORS.textDark, marginBottom: 8 },
-  requestMeta:   { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  metaBadge: {
-    backgroundColor: COLORS.bg, borderRadius: RADIUS.full,
-    paddingHorizontal: 10, paddingVertical: 4,
+  catIcon: { fontSize: 16 },
+  catLabel: { fontSize: 13, fontFamily: FONTS.medium, color: COLORS.textDark },
+  listingCard: {
+    width: 200, backgroundColor: COLORS.white, borderRadius: RADIUS.lg,
+    marginLeft: 16, overflow: 'hidden', ...SHADOW.sm,
     borderWidth: 1, borderColor: COLORS.border,
   },
-  metaBadgeText: { fontSize: 11, color: COLORS.textMid, fontWeight: '600' },
-  matchBtn: {
-    backgroundColor: COLORS.primary, borderRadius: RADIUS.lg,
-    paddingVertical: 12, alignItems: 'center',
-  },
-  matchBtnText: { color: '#fff', fontSize: FONTS.sm, fontWeight: '700' },
+  listingImg: { width: '100%', height: 110 },
+  listingImgPlaceholder: { width: '100%', height: 110, alignItems: 'center', justifyContent: 'center' },
+  listingInfo: { padding: 10 },
+  listingTitle: { fontSize: 14, fontFamily: FONTS.semiBold, color: COLORS.textDark },
+  listingPrice: { fontSize: 15, fontFamily: FONTS.bold, color: COLORS.primary, marginTop: 2 },
+  listingMeta: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
+  listingLocation: { fontSize: 11, color: COLORS.textLight, fontFamily: FONTS.regular, marginLeft: 2 },
+  listingTime: { fontSize: 11, color: COLORS.textFaint, fontFamily: FONTS.regular },
+  emptyBox: { alignItems: 'center', paddingVertical: 32 },
+  emptyText: { color: COLORS.textLight, fontFamily: FONTS.regular, fontSize: 14, marginBottom: 12 },
+  postBtn: { backgroundColor: COLORS.primary, paddingHorizontal: 20, paddingVertical: 10, borderRadius: RADIUS.md },
+  postBtnText: { color: '#fff', fontFamily: FONTS.semiBold, fontSize: 14 },
+  matchCTA: { marginHorizontal: 16, marginTop: 20, borderRadius: RADIUS.lg, overflow: 'hidden', ...SHADOW.md },
+  matchGradient: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
+  matchText: { flex: 1 },
+  matchTitle: { color: '#fff', fontSize: 16, fontFamily: FONTS.bold },
+  matchSub: { color: '#FFE8D6', fontSize: 12, fontFamily: FONTS.regular, marginTop: 2 },
 });

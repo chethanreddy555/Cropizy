@@ -1,0 +1,516 @@
+rules_version = '2';
+// ──────────────────────────────────────────────────────────────────────────────
+//  CROPIZY — Firestore Security Rules
+//  Deploy with: firebase deploy --only firestore:rules
+//  Last updated: covers all 28 collections used across 41 screens
+// ──────────────────────────────────────────────────────────────────────────────
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return request.auth.uid == uid;
+    }
+
+    function isValidString(s, maxLen) {
+      return s is string && s.size() <= maxLen;
+    }
+
+    // ── Users ─────────────────────────────────────────────────────────────────
+
+    match /users/{uid} {
+      allow read:   if isSignedIn();
+      allow create: if isSignedIn() && isOwner(uid);
+      allow update: if isSignedIn() && isOwner(uid);
+      allow delete: if false;
+
+      match /notifications/{notifId} {
+        allow read, write: if isSignedIn() && isOwner(uid);
+      }
+    }
+
+    // ── Listings ──────────────────────────────────────────────────────────────
+
+    match /listings/{listingId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.sellerId == request.auth.uid
+        && isValidString(request.resource.data.title, 200)
+        && request.resource.data.pricePerUnit > 0;
+
+      allow update: if isSignedIn()
+        && resource.data.sellerId == request.auth.uid;
+
+      allow delete: if isSignedIn()
+        && resource.data.sellerId == request.auth.uid;
+    }
+
+    // ── Requests ──────────────────────────────────────────────────────────────
+
+    match /requests/{requestId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.buyerId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && resource.data.buyerId == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    // ── Matches ───────────────────────────────────────────────────────────────
+
+    match /matches/{matchId} {
+      allow read: if isSignedIn()
+        && (resource.data.buyerId == request.auth.uid
+         || resource.data.sellerId == request.auth.uid);
+
+      allow create: if false; // Cloud Functions only
+
+      allow update: if isSignedIn()
+        && (resource.data.buyerId == request.auth.uid
+         || resource.data.sellerId == request.auth.uid);
+
+      allow delete: if false;
+    }
+
+    // ── Orders ────────────────────────────────────────────────────────────────
+
+    match /orders/{orderId} {
+      allow read: if isSignedIn()
+        && (resource.data.buyerId == request.auth.uid
+         || resource.data.sellerId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.buyerId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && (resource.data.buyerId == request.auth.uid
+         || resource.data.sellerId == request.auth.uid);
+
+      allow delete: if false;
+    }
+
+    // ── Contracts ─────────────────────────────────────────────────────────────
+
+    match /contracts/{contractId} {
+      allow read: if isSignedIn()
+        && (resource.data.farmerId == request.auth.uid
+         || resource.data.buyerId == request.auth.uid);
+
+      allow create: if isSignedIn();
+
+      allow update: if isSignedIn()
+        && (resource.data.farmerId == request.auth.uid
+         || resource.data.buyerId == request.auth.uid);
+
+      allow delete: if false;
+    }
+
+    // ── Transport Bookings ────────────────────────────────────────────────────
+
+    match /transportBookings/{bookingId} {
+      allow read: if isSignedIn()
+        && (resource.data.farmerId == request.auth.uid
+         || resource.data.transporterId == request.auth.uid
+         || resource.data.status == 'searching');
+
+      allow create: if isSignedIn()
+        && request.resource.data.farmerId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && (resource.data.farmerId == request.auth.uid
+         || resource.data.transporterId == request.auth.uid);
+
+      allow delete: if false;
+    }
+
+    // ── Transporters ──────────────────────────────────────────────────────────
+
+    match /transporters/{uid} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isOwner(uid);
+      allow delete: if false;
+    }
+
+    // ── Reviews ───────────────────────────────────────────────────────────────
+
+    match /reviews/{reviewId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.reviewerId == request.auth.uid
+        && request.resource.data.stars >= 1
+        && request.resource.data.stars <= 5;
+
+      allow update, delete: if false;
+    }
+
+    // ── Disputes ──────────────────────────────────────────────────────────────
+
+    match /disputes/{disputeId} {
+      allow read: if isSignedIn()
+        && (resource.data.raisedBy == request.auth.uid
+         || resource.data.againstUserId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.raisedBy == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+
+    // ── Mandi Prices ─────────────────────────────────────────────────────────
+
+    match /mandiPrices/{priceId} {
+      allow read: if isSignedIn();
+      allow write: if false; // Cloud Functions only
+    }
+
+    // ── Storages ──────────────────────────────────────────────────────────────
+
+    match /storages/{storageId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    // ── Storage Inventory ─────────────────────────────────────────────────────
+
+    match /storageInventory/{inventoryId} {
+      allow read: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.farmerId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    // ── Group Pools ───────────────────────────────────────────────────────────
+
+    match /groupPools/{poolId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.organizerId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && (resource.data.organizerId == request.auth.uid
+         || request.resource.data.keys().hasOnly(['currentQtyTons', 'memberCount', 'members']));
+
+      allow delete: if false;
+    }
+
+    // ── Export Docs ───────────────────────────────────────────────────────────
+
+    match /exportDocs/{docId} {
+      allow read: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.farmerId == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+
+    // ── Dairy Logs ────────────────────────────────────────────────────────────
+
+    match /dairyLogs/{logId} {
+      allow read: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.farmerId == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+
+    // ── Animals (general) ─────────────────────────────────────────────────────
+
+    match /animals/{animalId} {
+      allow read: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.farmerId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow delete: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+    }
+
+    // ── Vendor Profiles ───────────────────────────────────────────────────────
+
+    match /vendorProfiles/{uid} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isOwner(uid);
+      allow delete: if false;
+    }
+
+    // ── Earnings Ledger ───────────────────────────────────────────────────────
+
+    match /earningsLedger/{entryId} {
+      allow read: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+
+      allow write: if false; // Cloud Functions only
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    //  NEW COLLECTIONS — Added during screen wiring (all 41 screens)
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    // ── Breeding Animals ──────────────────────────────────────────────────────
+    // Used by: BreedingServicesScreen, AnimalHealthCardScreen
+
+    match /breedingAnimals/{animalId} {
+      allow read: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.farmerId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    // ── AI Bookings (Artificial Insemination) ─────────────────────────────────
+    // Used by: BreedingServicesScreen
+
+    match /aiBookings/{bookingId} {
+      allow read: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.farmerId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    // ── Bull Inquiries ────────────────────────────────────────────────────────
+    // Used by: BreedingServicesScreen (natural service inquiry)
+
+    match /bullInquiries/{inquiryId} {
+      allow read: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.farmerId == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+
+    // ── Bull Listing Requests ─────────────────────────────────────────────────
+    // Used by: BreedingServicesScreen (list your bull)
+
+    match /bullListingRequests/{requestId} {
+      allow read: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.farmerId == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+
+    // ── Vet Appointments ──────────────────────────────────────────────────────
+    // Used by: AnimalHealthCardScreen, BreedingServicesScreen
+
+    match /vetAppointments/{apptId} {
+      // Farmer who booked OR the assigned vet can read
+      allow read: if isSignedIn()
+        && (resource.data.farmerId == request.auth.uid
+         || resource.data.vetId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.farmerId == request.auth.uid;
+
+      // Vet updates status (accepted/completed), farmer can cancel
+      allow update: if isSignedIn()
+        && (resource.data.farmerId == request.auth.uid
+         || resource.data.vetId == request.auth.uid);
+
+      allow delete: if false;
+    }
+
+    // ── Animal Vaccines ───────────────────────────────────────────────────────
+    // Used by: AnimalHealthCardScreen (vaccine history)
+
+    match /animalVaccines/{vaccineId} {
+      allow read: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.farmerId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    // ── Milk Logs ─────────────────────────────────────────────────────────────
+    // Used by: AnimalHealthCardScreen (milk production graph)
+
+    match /milkLogs/{logId} {
+      allow read: if isSignedIn()
+        && resource.data.farmerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.farmerId == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+
+    // ── Cart Items ────────────────────────────────────────────────────────────
+    // Used by: FeedMarketplaceScreen
+
+    match /cartItems/{cartId} {
+      allow read: if isSignedIn()
+        && resource.data.buyerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.buyerId == request.auth.uid;
+
+      // Update qty / remove from cart
+      allow update: if isSignedIn()
+        && resource.data.buyerId == request.auth.uid;
+
+      allow delete: if isSignedIn()
+        && resource.data.buyerId == request.auth.uid;
+    }
+
+    // ── FarmBox Subscriptions ─────────────────────────────────────────────────
+    // Used by: FarmBoxScreen
+
+    match /farmboxSubscriptions/{subId} {
+      allow read: if isSignedIn()
+        && resource.data.buyerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.buyerId == request.auth.uid;
+
+      // Pause, resume, cancel, skip delivery
+      allow update: if isSignedIn()
+        && resource.data.buyerId == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    // ── Bulk Orders ───────────────────────────────────────────────────────────
+    // Used by: BulkOrderScreen, VendorDashboardScreen
+    // type: 'crop' | 'livestock' | 'custom_request' | 'reorder'
+
+    match /bulkOrders/{orderId} {
+      allow read: if isSignedIn()
+        && (resource.data.buyerId == request.auth.uid
+         || resource.data.farmerId == request.auth.uid
+         || resource.data.sellerId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.buyerId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && (resource.data.buyerId == request.auth.uid
+         || resource.data.farmerId == request.auth.uid);
+
+      allow delete: if false;
+    }
+
+    // ── Recurring Supply Contracts ────────────────────────────────────────────
+    // Used by: RecurringSupplyScreen, VendorDashboardScreen
+
+    match /recurringSupply/{contractId} {
+      allow read: if isSignedIn()
+        && (resource.data.buyerId == request.auth.uid
+         || resource.data.farmerId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.buyerId == request.auth.uid;
+
+      // Pause, resume, cancel
+      allow update: if isSignedIn()
+        && (resource.data.buyerId == request.auth.uid
+         || resource.data.farmerId == request.auth.uid);
+
+      allow delete: if false;
+    }
+
+    // ── Vendor Invoices ───────────────────────────────────────────────────────
+    // Used by: VendorDashboardScreen
+
+    match /vendorInvoices/{invoiceId} {
+      allow read: if isSignedIn()
+        && (resource.data.buyerId == request.auth.uid
+         || resource.data.sellerId == request.auth.uid);
+
+      // Created by Cloud Functions after delivery confirmed
+      allow create: if false;
+
+      // Buyer marks as paid
+      allow update: if isSignedIn()
+        && resource.data.buyerId == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    // ── Vendor Applications ───────────────────────────────────────────────────
+    // Used by: VendorOnboardingScreen
+
+    match /vendorApplications/{appId} {
+      allow read: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid;
+
+      // Admin updates status via admin SDK — no client update
+      allow update, delete: if false;
+    }
+
+    // ── Disease Scans ─────────────────────────────────────────────────────────
+    // Used by: CropDiseaseScreen
+
+    match /diseaseScans/{scanId} {
+      allow read: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+
+    // ── Admin Users (read-only for app, managed via Firebase Console) ──────────
+
+    match /adminUsers/{uid} {
+      allow read:  if false; // Admin SDK only
+      allow write: if false;
+    }
+
+  }
+}

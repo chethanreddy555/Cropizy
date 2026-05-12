@@ -3,11 +3,11 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { View, Text, StyleSheet } from 'react-native';
 import { COLORS, RADIUS } from '../theme/colors';
 
-import HomeScreen         from '../screens/home/HomeScreen';
-import BrowseScreen       from '../screens/home/BrowseScreen';
+import HomeScreen          from '../screens/home/HomeScreen';
+import BrowseScreen        from '../screens/home/BrowseScreen';
 import CreateListingScreen from '../screens/crops/CreateListingScreen';
-import OrdersScreen       from '../screens/orders/OrdersScreen';
-import ProfileScreen      from '../screens/profile/ProfileScreen';
+import OrdersScreen        from '../screens/orders/OrdersScreen';
+import ProfileScreen       from '../screens/profile/ProfileScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -21,6 +21,16 @@ const TAB_ICONS = {
 
 function TabIcon({ name, focused }) {
   const { emoji } = TAB_ICONS[name];
+  const isPost = name === 'Post';
+
+  if (isPost) {
+    return (
+      <View style={styles.postIconWrap}>
+        <Text style={styles.postIconEmoji}>{emoji}</Text>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.iconWrap, focused && styles.iconWrapActive]}>
       <Text style={styles.iconEmoji}>{emoji}</Text>
@@ -43,10 +53,10 @@ export default function BottomTabNavigator() {
           elevation: 20,
           shadowColor: COLORS.primaryDark,
           shadowOffset: { width: 0, height: -4 },
-          shadowOpacity: 0.1,
-          shadowRadius: 12,
-          height: 68,
-          paddingBottom: 8,
+          shadowOpacity: 0.12,
+          shadowRadius: 16,
+          height: 70,
+          paddingBottom: 10,
           paddingTop: 6,
         },
         tabBarIcon: ({ focused }) => <TabIcon name={route.name} focused={focused} />,
@@ -54,7 +64,11 @@ export default function BottomTabNavigator() {
     >
       <Tab.Screen name="Home"    component={HomeScreen} />
       <Tab.Screen name="Browse"  component={BrowseScreen} />
-      <Tab.Screen name="Post"    component={CreateListingScreen} options={{ tabBarLabel: 'Post' }} />
+      <Tab.Screen
+        name="Post"
+        component={CreateListingScreen}
+        options={{ tabBarLabel: 'Post' }}
+      />
       <Tab.Screen name="Orders"  component={OrdersScreen} />
       <Tab.Screen name="Profile" component={ProfileScreen} />
     </Tab.Navigator>
@@ -68,4 +82,16 @@ const styles = StyleSheet.create({
   },
   iconWrapActive: { backgroundColor: COLORS.primaryLight },
   iconEmoji: { fontSize: 20 },
+  postIconWrap: {
+    width: 52, height: 52, borderRadius: 26,
+    backgroundColor: COLORS.accent,
+    alignItems: 'center', justifyContent: 'center',
+    marginBottom: 10,
+    shadowColor: COLORS.accent,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  postIconEmoji: { fontSize: 22 },
 });
